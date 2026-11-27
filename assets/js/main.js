@@ -68,9 +68,13 @@ function renderHomeItems(items) {
   const container = document.getElementById("item-grid");
   if (!container) return;
 
+  const grid = container.querySelector(".items-card-grid--home");
+  if (!grid) return;
+
   container.dataset.itemsRenderState = "loaded";
-  container.innerHTML = items
-    .slice(0, 4)
+  grid.innerHTML = items
+    .slice(-5)
+    .reverse()
     .map((item) => {
       const title = escapeHtml(item.name || "掲載予定の品");
       const description = escapeHtml(item.description || "詳細は順次公開予定です。");

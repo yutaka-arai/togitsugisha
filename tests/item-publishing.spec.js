@@ -135,13 +135,16 @@ test.describe("item publishing: list page and sitemap coverage", () => {
     }
   });
 
-  test("home page static cards show the first min(4, items.length) items and no others", () => {
-    const expectedIds = items.slice(0, 4).map((item) => item.id);
+  test("home page static cards show newest five published items in order", () => {
+    const expectedIds = items.slice(-5).reverse().map((item) => item.id);
     for (const id of expectedIds) {
       expect(homeIndexHtml).toContain(`data-ga-item-id="${id}"`);
     }
-    const idsInHome = [...homeIndexHtml.matchAll(/data-ga-item-id="([^"]+)"/g)].map((match) => match[1]);
-    expect(new Set(idsInHome)).toEqual(new Set(expectedIds));
+    const homeGrid = homeIndexHtml.match(/<div class="items-card-grid items-card-grid--home">([\s\S]*?)<\/div>/);
+    expect(homeGrid).not.toBeNull();
+    const cards = [...homeGrid[1].matchAll(/<article class="items-entry">([\s\S]*?)<\/article>/g)];
+    const idsInHome = cards.map((match) => match[1].match(/data-ga-item-id="([^"]+)"/)?.[1]);
+    expect(idsInHome).toEqual(expectedIds);
   });
 
   test("static /items/ markup and JS-rendered markup both expose select_item for every item", async ({ page, request }) => {
@@ -172,7 +175,7 @@ test.describe("item publishing: list page and sitemap coverage", () => {
     }, scopeSelector);
   }
 
-  test("/items/ card count and select_item set match items.length with JavaScript disabled and enabled", async ({ page, browser }) => {
+  test("/items/ cards remain in data order with JavaScript disabled and enabled", async ({ page, browser }) => {
     const noJsContext = await browser.newContext({ javaScriptEnabled: false });
     const noJsPage = await noJsContext.newPage();
     await noJsPage.goto("http://127.0.0.1:4174/items/");
@@ -189,23 +192,26 @@ test.describe("item publishing: list page and sitemap coverage", () => {
     await expect(page.locator(".items-entry")).toHaveCount(items.length);
     const jsPairs = await selectItemPairs(page, ".items-entry");
 
-    expect(new Set(noJsPairs)).toEqual(new Set(jsPairs));
+    expect(noJsPairs).toEqual(jsPairs);
+    const expectedOrder = items.map((item) => item.id);
+    const jsOrder = await page.locator(".items-entry").evaluateAll(
+      (cards) => cards.map((card) => card.querySelector('a[data-ga-event="select_item"]')?.getAttribute("data-ga-item-id"))
+    );
+    expect(jsOrder).toEqual(expectedOrder);
   });
 
-  test("home page card count matches the first min(4, items.length) with JavaScript disabled and enabled", async ({ page, browser }) => {
-    const expectedIds = new Set(items.slice(0, 4).map((item) => item.id));
+  test("home page shows newest five items in order with JavaScript disabled and enabled", async ({ page, browser }) => {
+    const expectedIds = items.slice(-5).reverse().map((item) => item.id);
 
     const noJsContext = await browser.newContext({ javaScriptEnabled: false });
     const noJsPage = await noJsContext.newPage();
     await noJsPage.goto("http://127.0.0.1:4174/");
-    await expect(noJsPage.locator("#item-grid .items-entry")).toHaveCount(expectedIds.size);
-    const noJsIds = await noJsPage.evaluate(() =>
-      [...document.querySelectorAll('#item-grid a[data-ga-event="select_item"]')].map((a) =>
-        a.getAttribute("data-ga-item-id")
-      )
+    await expect(noJsPage.locator("#item-grid > .items-card-grid--home > .items-entry")).toHaveCount(expectedIds.length);
+    const noJsIds = await noJsPage.locator("#item-grid > .items-card-grid--home > .items-entry").evaluateAll(
+      (cards) => cards.map((card) => card.querySelector('a[data-ga-event="select_item"]')?.getAttribute("data-ga-item-id"))
     );
     await noJsContext.close();
-    expect(new Set(noJsIds)).toEqual(expectedIds);
+    expect(noJsIds).toEqual(expectedIds);
 
     const itemsResponse = page.waitForResponse(
       (response) => response.url().endsWith("/data/items.json") && response.ok()
@@ -213,12 +219,11 @@ test.describe("item publishing: list page and sitemap coverage", () => {
     await page.goto("/");
     await itemsResponse;
     await expect(page.locator("#item-grid")).toHaveAttribute("data-items-render-state", "loaded");
-    await expect(page.locator("#item-grid .items-entry")).toHaveCount(expectedIds.size);
-    const jsIds = await page.evaluate(() =>
-      [...document.querySelectorAll('#item-grid a[data-ga-event="select_item"]')].map((a) =>
-        a.getAttribute("data-ga-item-id")
-      )
+    await expect(page.locator("#item-grid > .items-card-grid--home > .items-entry")).toHaveCount(expectedIds.length);
+    await expect(page.locator("#item-grid > .items-placeholder__copy")).toHaveCount(1);
+    const jsIds = await page.locator("#item-grid > .items-card-grid--home > .items-entry").evaluateAll(
+      (cards) => cards.map((card) => card.querySelector('a[data-ga-event="select_item"]')?.getAttribute("data-ga-item-id"))
     );
-    expect(new Set(jsIds)).toEqual(expectedIds);
+    expect(jsIds).toEqual(expectedIds);
   });
 });

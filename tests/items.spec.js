@@ -1,4 +1,5 @@
 const { expect, test } = require("@playwright/test");
+const publishedItems = require("../data/items.json");
 
 const severeConsoleTypes = new Set(["error"]);
 
@@ -46,8 +47,8 @@ const addedItems = [
 ];
 const allNewItems = [...newItems, ...addedItems];
 
-const listedItemPaths = ["/items/ukiyoe-001/", "/items/ukiyoe-002/", "/items/ukiyoe-003/", "/items/ukiyoe-004/", "/items/ukiyoe-005/"];
-const homeItemPaths = listedItemPaths.slice(0, 4);
+const listedItemPaths = publishedItems.map((item) => `/items/${item.id}/`);
+const homeItemPaths = listedItemPaths.slice(-5).reverse();
 const unpublishedTerms = ["時計", "腕時計", "置時計", "掛時計", "陶磁器", "家具", "その他古物", "古布", "Coming Soon", "仮価格", "仮在庫", "dummy"];
 const homeDescription = "時継舎では、現在ご紹介している浮世絵や古物を、背景や来歴とともに丁寧にご紹介します。";
 const aboutDescription = "時継舎は、現在ご紹介している古物や作品の背景を大切にし、一点ごとの物語を丁寧にお伝えしています。";
@@ -162,10 +163,10 @@ test("home item and news sections render after successful JavaScript data loads"
 
   await expect(page.locator("#item-grid")).toHaveAttribute("data-items-render-state", "loaded");
   await expect(page.locator("#news-list")).toHaveAttribute("data-news-render-state", "loaded");
-  await expect(page.locator(".items-panel .items-entry")).toHaveCount(4);
+  await expect(page.locator(".items-panel .items-entry")).toHaveCount(Math.min(5, publishedItems.length));
   await expect(page.locator(".news-list__item")).toHaveCount(3);
   await expect(page.getByText("歌川広重が日本各地の名所を描いた")).toBeVisible();
-  for (const item of [itemTitle, ...newItems.map((entry) => entry.title)]) {
+  for (const item of publishedItems.slice(-5).reverse().map((entry) => entry.name)) {
     await expect(page.locator(".items-panel .items-entry", { hasText: item })).toHaveCount(1);
   }
   expect(errors).toEqual([]);
@@ -182,12 +183,12 @@ test("items list does not duplicate product cards after JavaScript renders", asy
   await itemsResponse;
 
   await expect(page.locator("#items-status")).toHaveAttribute("data-items-render-state", "loaded");
-  await expect(page.locator(".items-entry")).toHaveCount(5);
-  await expect.poll(() => itemEntryCountAfterFrames(page, ".items-entry")).toBe(5);
+  await expect(page.locator(".items-entry")).toHaveCount(publishedItems.length);
+  await expect.poll(() => itemEntryCountAfterFrames(page, ".items-entry")).toBe(publishedItems.length);
   await expect(page.locator(".category-card")).toHaveCount(0);
   await expect(page.locator(".items-group")).toHaveCount(1);
   await expect(page.getByRole("heading", { name: "時継舎で現在ご紹介している品々" })).toBeVisible();
-  await expect(page.getByText("掲載中の品は5点です")).toBeVisible();
+  await expect(page.getByText(`掲載中の品は${publishedItems.length}点です`)).toBeVisible();
   await expect(page.getByRole("heading", { name: "掲載中の品" })).toBeVisible();
   for (const item of [itemTitle, ...newItems.map((entry) => entry.title)]) {
     await expect(page.locator(".items-entry", { hasText: item })).toHaveCount(1);
@@ -206,11 +207,11 @@ test("items list keeps static product cards when the items JSON fetch fails", as
   await page.goto("/items/?itemsDataPath=does-not-exist.json");
   await failedItemsResponse;
 
-  await expect(page.locator(".items-entry")).toHaveCount(5);
+  await expect(page.locator(".items-entry")).toHaveCount(publishedItems.length);
   await expect(page.locator(".category-card")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "時継舎で現在ご紹介している品々" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "掲載中の品" })).toBeVisible();
-  await expect(page.getByText("掲載中の品は5点です")).toBeVisible();
+  await expect(page.getByText(`掲載中の品は${publishedItems.length}点です`)).toBeVisible();
   for (const item of [itemTitle, ...newItems.map((entry) => entry.title)]) {
     await expect(page.locator(".items-entry", { hasText: item })).toHaveCount(1);
   }
@@ -226,10 +227,10 @@ test("home keeps static product cards when the items JSON fetch fails", async ({
   await failedItemsRequest;
 
   await expect(page.locator("#item-grid")).toHaveAttribute("data-items-render-state", "fallback");
-  await expect(page.locator(".items-panel .items-entry")).toHaveCount(4);
-  await expect.poll(() => itemEntryCountAfterFrames(page, ".items-panel .items-entry")).toBe(4);
+  await expect(page.locator(".items-panel .items-entry")).toHaveCount(Math.min(5, publishedItems.length));
+  await expect.poll(() => itemEntryCountAfterFrames(page, ".items-panel .items-entry")).toBe(Math.min(5, publishedItems.length));
   await expect(page.getByRole("heading", { name: "新着の品" })).toBeVisible();
-  for (const item of [itemTitle, ...newItems.map((entry) => entry.title)]) {
+  for (const item of publishedItems.slice(-5).reverse().map((entry) => entry.name)) {
     await expect(page.locator(".items-panel .items-entry", { hasText: item })).toHaveCount(1);
   }
 });
@@ -248,7 +249,7 @@ test("home keeps products and falls back only news when the news JSON fetch fail
 
   await expect(page.locator("#item-grid")).toHaveAttribute("data-items-render-state", "loaded");
   await expect(page.locator("#news-list")).toHaveAttribute("data-news-render-state", "fallback");
-  await expect(page.locator(".items-panel .items-entry")).toHaveCount(4);
+  await expect(page.locator(".items-panel .items-entry")).toHaveCount(Math.min(5, publishedItems.length));
   await expect(page.locator(".news-list__item")).toHaveCount(1);
   await expect(page.locator(".news-list__item--waiting")).toHaveCount(1);
   await expect(page.getByText("ただいまホームページを準備しています。")).toBeVisible();
